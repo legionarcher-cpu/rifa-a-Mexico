@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talonario digital · Rifa a México</title>
+<style>
+  :root{
+    --verde:#0F414B; --verde-claro:#e3ecec;
+    --gris:#b5b8bc; --gris-osc:#5f6368;
+    --rojo:#c46a62; --ambar:#d6a75a; --azul:#6b8fbf;
+    --fondo:#f4f4f2; --texto:#2b2f33;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texto);
+    background:linear-gradient(160deg,#050807 0%,#0B1F1C 40%,#2E6B5C 75%,#9ED9BF 100%) fixed}
+  header{padding:18px 20px 8px;text-align:center;color:#fff}
+  h1{margin:0;font-size:1.6rem}
+  .sub{color:#cfe3dc;margin-top:4px}
+  .hoja{background:#fff;max-width:600px;margin:10px auto 16px;padding:14px 10px 12px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .barra{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;padding:8px 16px}
+  .ficha{background:#fff;border:1px solid #e0e3e7;border-radius:10px;padding:8px 14px;font-size:.95rem}
+  .ficha b{font-size:1.1rem}
+  .ficha input{width:90px;padding:4px 6px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
+  .alerta{max-width:900px;margin:10px auto;padding:12px 16px;border-radius:10px;background:#fdecea;border:2px solid var(--rojo);color:#7a1a12;display:none}
+  .alerta h3{margin:0 0 6px}
+  .alerta ul{margin:6px 0 0;padding-left:20px}
+  .leyenda{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:.9rem;color:var(--gris-osc);padding:4px}
+  .leyenda span{display:inline-flex;align-items:center;gap:6px}
+  .cuad{width:14px;height:14px;border-radius:3px;display:inline-block}
+  .punto{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .talonario{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;max-width:560px;margin:10px auto 0;padding:0 4px}
+  .num{position:relative;aspect-ratio:1;border:none;border-radius:6px;font-size:clamp(.85rem,2.4vw,1.15rem);font-weight:600;cursor:pointer;color:#fff;background:var(--verde);transition:filter .1s}
+  .num:hover{filter:brightness(.92)}
+  .num.ocupado{background:var(--gris)}
+  .num .estado{position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;border:1.5px solid #fff}
+  .num .nombre{position:absolute;bottom:2px;left:0;right:0;font-size:.48rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+  .num.aviso{outline:2px solid var(--rojo);outline-offset:1px}
+  .p-pendiente{background:var(--rojo)} .p-abono{background:var(--ambar)} .p-pagado{background:var(--azul)}
+  .acciones{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding-bottom:24px}
+  button.btn{border:none;border-radius:8px;padding:9px 16px;font-size:.95rem;cursor:pointer;background:#fff;border:1px solid #cfd4da}
+  button.btn:hover{background:#eef1f4}
+  button.prim{background:var(--verde);color:#fff;border-color:var(--verde)}
+  button.prim:hover{background:#0B323A}
+  button.peligro{background:#fff;color:var(--rojo);border-color:var(--rojo)}
+  /* Ventana emergente */
+  .velo{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:14px;z-index:10}
+  .velo.abierto{display:flex}
+  .ventana{background:#fff;border-radius:14px;width:100%;max-width:420px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-height:95vh;overflow:auto}
+  .ventana h2{margin:0 0 12px;display:flex;align-items:center;gap:10px}
+  .ventana h2 .grande{background:var(--verde);color:#fff;border-radius:8px;padding:2px 12px}
+  .ventana h2 .grande.ocupado{background:var(--gris)}
+  label{display:block;font-size:.88rem;color:var(--gris-osc);margin:10px 0 4px}
+  .ventana input[type=text],.ventana input[type=tel],.ventana input[type=number],.ventana textarea{width:100%;padding:9px;border:1px solid #ccc;border-radius:8px;font-size:1rem;font-family:inherit}
+  .opciones{display:flex;gap:6px}
+  .opciones label{flex:1;margin:0;text-align:center;border:2px solid #ddd;border-radius:8px;padding:9px 4px;cursor:pointer;color:var(--texto);font-size:.9rem}
+  .opciones input{display:none}
+  .opciones input:checked+span{font-weight:700}
+  .opciones label.sel-pendiente{border-color:var(--rojo);background:#fdecea}
+  .opciones label.sel-abono{border-color:var(--ambar);background:#fef4e0}
+  .opciones label.sel-pagado{border-color:var(--azul);background:#e8f0fe}
+  .saldo{margin-top:8px;font-size:.92rem}
+  .pie{display:flex;gap:8px;justify-content:space-between;margin-top:18px;flex-wrap:wrap}
+  .pie .der{display:flex;gap:8px;margin-left:auto}
+  .aviso-v{margin-top:10px;padding:8px 10px;border-radius:8px;background:#fdecea;color:#7a1a12;font-size:.9rem;display:none}
+  @media (max-width:520px){.talonario{gap:5px}.num .nombre{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎟️ Rifa a México</h1>
+  <div class="sub">Sorteo: <b>domingo 13 de diciembre de 2026</b> · <span id="cuenta"></span></div>
+</header>
+
+<div class="barra">
+  <div class="ficha">Precio por número: ₡ <input type="number" id="precio" min="0" step="100" placeholder="0"></div>
+  <div class="ficha">Libres: <b id="cLibres">100</b></div>
+  <div class="ficha">Apartados: <b id="cOcupados">0</b></div>
+  <div class="ficha">Pagados: <b id="cPagados">0</b></div>
+  <div class="ficha">Abonos: <b id="cAbonos">0</b></div>
+  <div class="ficha">Sin pagar: <b id="cPendientes">0</b></div>
+  <div class="ficha">Recaudado: <b id="cRecaudado">₡0</b></div>
+</div>
+
+<div class="alerta" id="alerta"></div>
+
+<div class="hoja">
+<div class="leyenda">
+  <span><i class="cuad" style="background:var(--verde)"></i>Libre</span>
+  <span><i class="cuad" style="background:var(--gris)"></i>Ocupado</span>
+  <span><i class="punto p-pagado"></i>Pagado completo</span>
+  <span><i class="punto p-abono"></i>Abono</span>
+  <span><i class="punto p-pendiente"></i>Sin pagar</span>
+</div>
+
+<div class="talonario" id="talonario"></div>
+</div>
+
+<div class="acciones">
+  <button class="btn" id="bExportar">Guardar respaldo</button>
+  <button class="btn" id="bImportar">Cargar respaldo</button>
+  <input type="file" id="archivo" accept=".json" hidden>
+</div>
+
+<!-- Ventana emergente -->
+<div class="velo" id="velo">
+  <div class="ventana" role="dialog" aria-modal="true">
+    <h2><span class="grande" id="vNum">00</span><span id="vTitulo">Apartar número</span></h2>
+    <label for="vNombre">¿Quién lo pide?</label>
+    <input type="text" id="vNombre" placeholder="Nombre completo">
+    <label for="vTel">Teléfono (opcional)</label>
+    <input type="tel" id="vTel" placeholder="8888-8888">
+    <label>Pago</label>
+    <div class="opciones" id="vOpciones">
+      <label><input type="radio" name="pago" value="pendiente"><span>Sin pagar</span></label>
+      <label><input type="radio" name="pago" value="abono"><span>Abono</span></label>
+      <label><input type="radio" name="pago" value="pagado"><span>Pagado completo</span></label>
+    </div>
+    <div id="vAbonoCaja" style="display:none">
+      <label for="vAbono">Monto abonado (₡)</label>
+      <input type="number" id="vAbono" min="0" step="100" placeholder="0">
+    </div>
+    <div class="saldo" id="vSaldo"></div>
+    <label for="vNota">Nota (opcional)</label>
+    <textarea id="vNota" rows="2"></textarea>
+    <div class="aviso-v" id="vAviso"></div>
+    <div class="pie">
+      <button class="btn peligro" id="vLiberar">Liberar número</button>
+      <div class="der">
+        <button class="btn" id="vCancelar">Cancelar</button>
+        <button class="btn prim" id="vGuardar">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const CLAVE = 'rifaMexico2026';
+const FECHA_RIFA = new Date(2026, 11, 13);      // 13/12/2026
+const INICIO_ALERTA = new Date(2026, 11, 10);   // 3 días antes
+const $ = id => document.getElementById(id);
+const dos = n => String(n).padStart(2, '0');
+const colones = n => '₡' + Math.round(n || 0).toLocaleString('es-CR');
+
+let datos = cargar();
+let actual = null;
+
+function cargar(){
+  try { return JSON.parse(localStorage.getItem(CLAVE)) || { precio: 0, numeros: {} }; }
+  catch { return { precio: 0, numeros: {} }; }
+}
+function guardar(){ localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+
+function hoy(){ const d = new Date(); d.setHours(0,0,0,0); return d; }
+function enAlerta(){ const h = hoy(); return h >= INICIO_ALERTA && h <= FECHA_RIFA; }
+function falta(r){ return r.pago !== 'pagado'; }
+
+function dibujar(){
+  const t = $('talonario'); t.innerHTML = '';
+  const alerta = enAlerta();
+  for (let i = 0; i < 100; i++){
+    const k = dos(i), r = datos.numeros[k];
+    const b = document.createElement('button');
+    b.className = 'num' + (r ? ' ocupado' : '') + (r && alerta && falta(r) ? ' aviso' : '');
+    b.textContent = k;
+    b.title = r ? `${k} · ${r.nombre} · ${textoPago(r)}` : `${k} · libre`;
+    if (r){
+      const e = document.createElement('i'); e.className = 'estado p-' + r.pago; b.appendChild(e);
+      const n = document.createElement('span'); n.className = 'nombre'; n.textContent = r.nombre; b.appendChild(n);
+    }
+    b.onclick = () => abrir(k);
+    t.appendChild(b);
+  }
+  resumen(); revisarAlerta();
+}
+
+function textoPago(r){
+  if (r.pago === 'pagado') return 'Pagado completo';
+  if (r.pago === 'abono') return 'Abono de ' + colones(r.abono);
+  return 'Sin pagar';
+}
+function pagadoDe(r){
+  if (r.pago === 'pagado') return datos.precio || 0;
+  if (r.pago === 'abono') return r.abono || 0;
+  return 0;
+}
+
+function resumen(){
+  const lista = Object.values(datos.numeros);
+  $('cOcupados').textContent = lista.length;
+  $('cLibres').textContent = 100 - lista.length;
+  $('cPagados').textContent = lista.filter(r => r.pago === 'pagado').length;
+  $('cAbonos').textContent = lista.filter(r => r.pago === 'abono').length;
+  $('cPendientes').textContent = lista.filter(r => r.pago === 'pendiente').length;
+  $('cRecaudado').textContent = colones(lista.reduce((s, r) => s + pagadoDe(r), 0));
+  const dias = Math.round((FECHA_RIFA - hoy()) / 86400000);
+  $('cuenta').textContent = dias > 1 ? `faltan ${dias} días` : dias === 1 ? 'es mañana' : dias === 0 ? '¡es hoy!' : 'ya se realizó';
+}
+
+function revisarAlerta(){
+  const caja = $('alerta');
+  const debe = Object.entries(datos.numeros).filter(([, r]) => falta(r)).sort();
+  if (!enAlerta() || !debe.length){ caja.style.display = 'none'; return; }
+  const precio = datos.precio || 0;
+  caja.innerHTML = `<h3>⚠️ Faltan pagos: la rifa es el 13/12/2026</h3>
+    ${debe.length} número(s) todavía no están pagados por completo:
+    <ul>${debe.map(([k, r]) => {
+      const saldo = precio ? ' · debe ' + colones(precio - pagadoDe(r)) : '';
+      return `<li><b>${k}</b> · ${esc(r.nombre)}${r.tel ? ' (' + esc(r.tel) + ')' : ''} · ${textoPago(r)}${saldo}</li>`;
+    }).join('')}</ul>`;
+  caja.style.display = 'block';
+}
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// ---- Ventana emergente ----
+function abrir(k){
+  actual = k;
+  const r = datos.numeros[k];
+  $('vNum').textContent = k;
+  $('vNum').className = 'grande' + (r ? ' ocupado' : '');
+  $('vTitulo').textContent = r ? 'Número apartado' : 'Apartar número';
+  $('vNombre').value = r ? r.nombre : '';
+  $('vTel').value = r ? (r.tel || '') : '';
+  $('vNota').value = r ? (r.nota || '') : '';
+  $('vAbono').value = r && r.pago === 'abono' ? r.abono : '';
+  marcarPago(r ? r.pago : 'pendiente');
+  $('vLiberar').style.display = r ? '' : 'none';
+  const av = $('vAviso');
+  if (r && enAlerta() && falta(r)){ av.textContent = '⚠️ Este número aún no está pagado por completo y la rifa es el 13/12/2026.'; av.style.display = 'block'; }
+  else av.style.display = 'none';
+  $('velo').classList.add('abierto');
+  setTimeout(() => $('vNombre').focus(), 50);
+}
+function cerrar(){ $('velo').classList.remove('abierto'); actual = null; }
+
+function marcarPago(v){
+  document.querySelectorAll('#vOpciones label').forEach(l => {
+    const inp = l.querySelector('input');
+    inp.checked = inp.value === v;
+    l.className = inp.checked ? 'sel-' + v : '';
+  });
+  $('vAbonoCaja').style.display = v === 'abono' ? '' : 'none';
+  actualizarSaldo();
+}
+function pagoElegido(){ return document.querySelector('#vOpciones input:checked').value; }
+function actualizarSaldo(){
+  const p = datos.precio || 0, v = pagoElegido(), s = $('vSaldo');
+  if (!p){ s.textContent = ''; return; }
+  const pagado = v === 'pagado' ? p : v === 'abono' ? (+$('vAbono').value || 0) : 0;
+  s.innerHTML = `Precio ${colones(p)} · pagado ${colones(pagado)} · <b>saldo ${colones(Math.max(p - pagado, 0))}</b>`;
+}
+
+document.querySelectorAll('#vOpciones input').forEach(i => i.onchange = () => marcarPago(i.value));
+$('vAbono').oninput = actualizarSaldo;
+$('vCancelar').onclick = cerrar;
+$('velo').onclick = e => { if (e.target.id === 'velo') cerrar(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrar(); });
+
+$('vGuardar').onclick = () => {
+  const nombre = $('vNombre').value.trim();
+  if (!nombre){ alert('Escribe el nombre de quien pide el número.'); $('vNombre').focus(); return; }
+  let pago = pagoElegido();
+  let abono = pago === 'abono' ? (+$('vAbono').value || 0) : 0;
+  if (pago === 'abono' && abono <= 0){ alert('Escribe cuánto abonó.'); $('vAbono').focus(); return; }
+  if (pago === 'abono' && datos.precio && abono >= datos.precio){ pago = 'pagado'; abono = 0; }
+  const previo = datos.numeros[actual];
+  datos.numeros[actual] = {
+    nombre, tel: $('vTel').value.trim(), pago, abono, nota: $('vNota').value.trim(),
+    apartado: previo ? previo.apartado : new Date().toISOString(),
+    actualizado: new Date().toISOString()
+  };
+  guardar(); cerrar(); dibujar();
+};
+$('vLiberar').onclick = () => {
+  const r = datos.numeros[actual];
+  if (!confirm(`¿Liberar el número ${actual} de ${r.nombre}? Volverá a quedar disponible.`)) return;
+  delete datos.numeros[actual]; guardar(); cerrar(); dibujar();
+};
+
+// ---- Precio ----
+$('precio').value = datos.precio || '';
+$('precio').oninput = e => { datos.precio = +e.target.value || 0; guardar(); resumen(); revisarAlerta(); };
+
+// ---- Respaldo ----
+$('bExportar').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' }));
+  a.download = `rifa-mexico-respaldo-${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$('bImportar').onclick = () => $('archivo').click();
+$('archivo').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || typeof d.numeros !== 'object') throw 0;
+    if (!confirm('Esto reemplazará el talonario actual por el del respaldo. ¿Seguir?')) return;
+    datos = { precio: +d.precio || 0, numeros: d.numeros };
+    guardar(); $('precio').value = datos.precio || ''; dibujar();
+  } catch { alert('El archivo no es un respaldo válido del talonario.'); }
+  e.target.value = '';
+};
+
+dibujar();
+// Aviso emergente al abrir, si ya estamos dentro de los 3 días previos
+if (enAlerta()){
+  const n = Object.values(datos.numeros).filter(falta).length;
+  if (n) setTimeout(() => alert(`⚠️ Recordatorio: la rifa es el 13/12/2026 y hay ${n} número(s) sin pagar por completo.`), 300);
+}
+</script>
+</body>
+</html>
