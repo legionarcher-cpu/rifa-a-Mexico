@@ -19,6 +19,9 @@
   header{padding:18px 20px 8px;text-align:center;color:#fff}
   h1{margin:0;font-size:1.6rem}
   .sub{color:#cfe3dc;margin-top:4px}
+  .conexion{display:inline-block;margin-top:6px;font-size:.78rem;padding:2px 10px;border-radius:20px;background:rgba(255,255,255,.1);color:#cfe3dc}
+  .conexion.si{color:#9ED9BF} .conexion.no{color:#f3b4ab}
+  button:disabled{opacity:.6;cursor:wait}
   .hoja{background:#fff;max-width:600px;margin:10px auto 16px;padding:14px 10px 12px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
   .barra{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;padding:8px 16px}
   .ficha{background:#fff;border:1px solid #e0e3e7;border-radius:10px;padding:8px 14px;font-size:.95rem}
@@ -103,6 +106,7 @@
 <header>
   <h1>🎟️ Rifa a México</h1>
   <div class="sub">Sorteo: <b>domingo 13 de diciembre de 2026</b> · <span id="cuenta"></span></div>
+  <div class="conexion" id="conexion">● Conectando…</div>
 </header>
 
 <div class="barra">
@@ -168,21 +172,68 @@
 </div>
 
 <script>
-const CLAVE = 'rifaMexico2026';
+// Dirección del servidor compartido (Cloudflare). Todos los teléfonos leen y guardan aquí.
+const API = 'https://rifa-mexico.legionarcher.workers.dev';
+const CLAVE = 'rifaMexico2026';               // datos viejos guardados solo en este teléfono
+const CLAVE_COPIA = 'rifaMexico2026-copia';   // última copia descargada, para ver sin internet
 const FECHA_RIFA = new Date(2026, 11, 13);      // 13/12/2026
 const INICIO_ALERTA = new Date(2026, 11, 10);   // 3 días antes
 const $ = id => document.getElementById(id);
 const dos = n => String(n).padStart(2, '0');
 const colones = n => '₡' + Math.round(n || 0).toLocaleString('es-CR');
 
-let datos = cargar();
+let datos = copiaLocal();
 let actual = null;
+let avisado = false;
 
-function cargar(){
-  try { return JSON.parse(localStorage.getItem(CLAVE)) || { precio: 0, numeros: {} }; }
+function copiaLocal(){
+  try { return JSON.parse(localStorage.getItem(CLAVE_COPIA)) || { precio: 0, numeros: {} }; }
   catch { return { precio: 0, numeros: {} }; }
 }
-function guardar(){ localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+
+// ---- Conexión con el servidor ----
+function estado(ok, texto){
+  const e = $('conexion');
+  e.className = 'conexion ' + (ok ? 'si' : 'no');
+  e.textContent = texto;
+}
+async function pedir(metodo, ruta, cuerpo){
+  const r = await fetch(API + ruta, {
+    method: metodo, cache: 'no-store',
+    headers: cuerpo ? { 'Content-Type': 'application/json' } : {},
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 409) return { conflicto: true, ...d };
+  if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+  return d;
+}
+function recibir(d){
+  datos = { precio: +d.precio || 0, numeros: d.numeros || {} };
+  localStorage.setItem(CLAVE_COPIA, JSON.stringify(datos));
+  if (document.activeElement !== $('precio')) $('precio').value = datos.precio || '';
+  dibujar();
+  const h = new Date().toLocaleTimeString('es-CR', { hour: '2-digit', minute: '2-digit' });
+  estado(true, '● En línea · actualizado ' + h);
+}
+async function actualizar(){
+  try { recibir(await pedir('GET', '/api')); }
+  catch { estado(false, '● Sin conexión · mostrando la última copia'); }
+}
+// Si el teléfono tiene números guardados solo en él (versión anterior), ofrecer subirlos
+async function subirDatosViejos(){
+  let viejos;
+  try { viejos = JSON.parse(localStorage.getItem(CLAVE)); } catch { return; }
+  const faltan = viejos && viejos.numeros ? Object.keys(viejos.numeros).filter(k => !datos.numeros[k]) : [];
+  if (!faltan.length) return;
+  if (!confirm(`Este teléfono tiene ${faltan.length} número(s) guardados solo aquí (${faltan.join(', ')}). ¿Subirlos al talonario compartido para que todos los vean?`)) return;
+  try {
+    const n = {}; faltan.forEach(k => n[k] = viejos.numeros[k]);
+    recibir(await pedir('POST', '/api/subir', { numeros: n }));
+    localStorage.removeItem(CLAVE);
+    alert('Listo: se subieron al talonario compartido.');
+  } catch { alert('No se pudieron subir. Revisa el internet e inténtalo de nuevo.'); }
+}
 
 function hoy(){ const d = new Date(); d.setHours(0,0,0,0); return d; }
 function enAlerta(){ const h = hoy(); return h >= INICIO_ALERTA && h <= FECHA_RIFA; }
@@ -242,6 +293,10 @@ function revisarAlerta(){
       return `<li><b>${k}</b> · ${esc(r.nombre)}${r.tel ? ' (' + esc(r.tel) + ')' : ''} · ${textoPago(r)}${saldo}</li>`;
     }).join('')}</ul>`;
   caja.style.display = 'block';
+  if (!avisado){
+    avisado = true;
+    setTimeout(() => alert(`⚠️ Recordatorio: la rifa es el 13/12/2026 y hay ${debe.length} número(s) sin pagar por completo.`), 300);
+  }
 }
 
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -267,6 +322,10 @@ function abrir(k){
   if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => $('vNombre').focus(), 50);
 }
 function cerrar(){ $('velo').classList.remove('abierto'); actual = null; }
+function ocupado(si){
+  ['vGuardar', 'vLiberar', 'vCancelar'].forEach(id => $(id).disabled = si);
+  $('vGuardar').textContent = si ? 'Guardando…' : 'Guardar';
+}
 
 function marcarPago(v){
   document.querySelectorAll('#vOpciones label').forEach(l => {
@@ -288,33 +347,49 @@ function actualizarSaldo(){
 document.querySelectorAll('#vOpciones input').forEach(i => i.onchange = () => marcarPago(i.value));
 $('vAbono').oninput = actualizarSaldo;
 $('vCancelar').onclick = cerrar;
-$('velo').onclick = e => { if (e.target.id === 'velo') cerrar(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrar(); });
+$('velo').onclick = e => { if (e.target.id === 'velo' && !$('vGuardar').disabled) cerrar(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('vGuardar').disabled) cerrar(); });
 
-$('vGuardar').onclick = () => {
+$('vGuardar').onclick = async () => {
   const nombre = $('vNombre').value.trim();
   if (!nombre){ alert('Escribe el nombre de quien pide el número.'); $('vNombre').focus(); return; }
   let pago = pagoElegido();
   let abono = pago === 'abono' ? (+$('vAbono').value || 0) : 0;
   if (pago === 'abono' && abono <= 0){ alert('Escribe cuánto abonó.'); $('vAbono').focus(); return; }
   if (pago === 'abono' && datos.precio && abono >= datos.precio){ pago = 'pagado'; abono = 0; }
-  const previo = datos.numeros[actual];
-  datos.numeros[actual] = {
-    nombre, tel: $('vTel').value.trim(), pago, abono, nota: $('vNota').value.trim(),
-    apartado: previo ? previo.apartado : new Date().toISOString(),
-    actualizado: new Date().toISOString()
-  };
-  guardar(); cerrar(); dibujar();
+  const k = actual, previo = datos.numeros[k];
+  ocupado(true);
+  try {
+    const d = await pedir('PUT', '/api/numero/' + k, {
+      nuevo: !previo, nombre, tel: $('vTel').value.trim(), pago, abono, nota: $('vNota').value.trim(),
+      apartado: previo ? previo.apartado : new Date().toISOString()
+    });
+    if (d.conflicto){
+      recibir(d); ocupado(false); cerrar();
+      alert(`El número ${k} lo acaba de apartar ${d.numeros[k] ? d.numeros[k].nombre : 'otra persona'}. Escoge otro.`);
+      return;
+    }
+    recibir(d); ocupado(false); cerrar();
+  } catch {
+    ocupado(false);
+    alert('No se pudo guardar. Revisa el internet e inténtalo de nuevo.');
+  }
 };
-$('vLiberar').onclick = () => {
-  const r = datos.numeros[actual];
-  if (!confirm(`¿Liberar el número ${actual} de ${r.nombre}? Volverá a quedar disponible.`)) return;
-  delete datos.numeros[actual]; guardar(); cerrar(); dibujar();
+$('vLiberar').onclick = async () => {
+  const k = actual, r = datos.numeros[k];
+  if (!confirm(`¿Liberar el número ${k} de ${r.nombre}? Volverá a quedar disponible.`)) return;
+  ocupado(true);
+  try { recibir(await pedir('DELETE', '/api/numero/' + k)); ocupado(false); cerrar(); }
+  catch { ocupado(false); alert('No se pudo liberar. Revisa el internet e inténtalo de nuevo.'); }
 };
 
 // ---- Precio ----
 $('precio').value = datos.precio || '';
-$('precio').oninput = e => { datos.precio = +e.target.value || 0; guardar(); resumen(); revisarAlerta(); };
+$('precio').oninput = e => { datos.precio = +e.target.value || 0; resumen(); revisarAlerta(); };
+$('precio').onchange = async e => {
+  try { recibir(await pedir('PUT', '/api/precio', { precio: +e.target.value || 0 })); }
+  catch { alert('No se pudo guardar el precio. Revisa el internet.'); }
+};
 
 // ---- Respaldo ----
 $('bExportar').onclick = () => {
@@ -325,23 +400,26 @@ $('bExportar').onclick = () => {
 };
 $('bImportar').onclick = () => $('archivo').click();
 $('archivo').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let d;
+  try { d = JSON.parse(await f.text()); if (!d || typeof d.numeros !== 'object') throw 0; }
+  catch { alert('El archivo no es un respaldo válido del talonario.'); return; }
+  const faltan = Object.keys(d.numeros).filter(k => !datos.numeros[k]);
+  if (!faltan.length){ alert('Todos los números del respaldo ya están en el talonario.'); return; }
+  if (!confirm(`Se agregarán ${faltan.length} número(s) del respaldo que no están en el talonario. Los que ya están apartados no se tocan. ¿Seguir?`)) return;
   try {
-    const d = JSON.parse(await f.text());
-    if (!d || typeof d.numeros !== 'object') throw 0;
-    if (!confirm('Esto reemplazará el talonario actual por el del respaldo. ¿Seguir?')) return;
-    datos = { precio: +d.precio || 0, numeros: d.numeros };
-    guardar(); $('precio').value = datos.precio || ''; dibujar();
-  } catch { alert('El archivo no es un respaldo válido del talonario.'); }
-  e.target.value = '';
+    const n = {}; faltan.forEach(k => n[k] = d.numeros[k]);
+    recibir(await pedir('POST', '/api/subir', { numeros: n }));
+    if (!datos.precio && d.precio) recibir(await pedir('PUT', '/api/precio', { precio: d.precio }));
+  } catch { alert('No se pudo cargar el respaldo. Revisa el internet.'); }
 };
 
+// ---- Arranque: dibujar la última copia, traer lo del servidor y revisar cada 10 s ----
 dibujar();
-// Aviso emergente al abrir, si ya estamos dentro de los 3 días previos
-if (enAlerta()){
-  const n = Object.values(datos.numeros).filter(falta).length;
-  if (n) setTimeout(() => alert(`⚠️ Recordatorio: la rifa es el 13/12/2026 y hay ${n} número(s) sin pagar por completo.`), 300);
-}
+estado(false, '● Conectando…');
+actualizar().then(subirDatosViejos);
+setInterval(() => { if (!document.hidden) actualizar(); }, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizar(); });
 </script>
 </body>
 </html>

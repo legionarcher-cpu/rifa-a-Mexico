@@ -1,0 +1,8 @@
+{
+  "name": "rifa-mexico",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    { "binding": "DB", "database_name": "rifa-mexico", "database_id": "d8f11dca-fbb5-4740-a8e8-36aeff3a83b3" }
+  ]
+}
